@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ titulo }} - DIGO ERP{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card p-4">
+            <h4 class="font-weight-bold mb-4"><i class="bi bi-cart-check me-2 text-primary"></i>{{ titulo }}</h4>
+            
+            <form method="POST" id="compraForm">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="data" class="form-label text-muted small">Data da Compra *</label>
+                        <input type="date" class="form-control" id="data" name="data" value="{{ compra.data.isoformat() if compra else hoje }}" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="numero_nf" class="form-label text-muted small">Número da Nota Fiscal (NF)</label>
+                        <input type="text" class="form-control" id="numero_nf" name="numero_nf" placeholder="NF-e" value="{{ compra.numero_nf or '' }}">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="materia_prima_id" class="form-label text-muted small">Matéria-Prima / Insumo *</label>
+                        <select class="form-select" id="materia_prima_id" name="materia_prima_id" required>
+                            <option value="">Selecione...</option>
+                            {% for mp in mps %}
+                            <option value="{{ mp.id }}" data-preco="{{ mp.preco_saco }}" data-frete="{{ mp.frete_saco }}" {% if compra and compra.materia_prima_id == mp.id %}selected{% endif %}>{{ mp.nome }} (Estoque atual: {{ mp.estoque_atual|round(2) }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="fornecedor_nome" class="form-label text-muted small">Fornecedor *</label>
+                        <input type="text" class="form-control" id="fornecedor_nome" name="fornecedor_nome" placeholder="Digite o nome do fornecedor" required value="{{ compra.fornecedor.nome if compra and compra.fornecedor else '' }}">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="quantidade_sacos" class="form-label text-muted small">Quantidade (Sacos / Unidades) *</label>
+                        <input type="number" step="0.01" class="form-control calc-trigger" id="quantidade_sacos" name="quantidade_sacos" required placeholder="0.00" value="{{ compra.quantidade_sacos if compra else '' }}">
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="preco_unitario" class="form-label text-muted small">Preço Unitário (R$) *</label>
+                        <input type="number" step="0.01" class="form-control calc-trigger" id="preco_unitario" name="preco_unitario" required placeholder="0.00" value="{{ '%.2f'|format(compra.preco_unitario) if compra else '' }}">
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="frete_total" class="form-label text-muted small">Valor do Frete Total (R$)</label>
+                        <input type="number" step="0.01" class="form-control calc-trigger" id="frete_total" name="frete_total" value="{{ '%.2f'|format(compra.frete_total) if compra else '0.00' }}">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="prazo_pagamento" class="form-label text-muted small">Prazo de Pagamento (Dias)</label>
+                        <input type="number" class="form-control" id="prazo_pagamento" name="prazo_pagamento" value="{{ compra.prazo_pagamento if compra else 0 }}" placeholder="0 para À Vista">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label text-muted small">Total Geral Estimado (Com Frete)</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-secondary-subtle">R$</span>
+                            <input type="text" class="form-control font-weight-bold" id="total_geral" readonly disabled value="{{ compra.total_com_frete|round(2) if compra else '0.00' }}">
+                        </div>
+                    </div>
+                </div>
+
+             
+
+                <div class="d-flex justify-content-between">
+                    <a href="{{ url_for('compras.index') }}" class="btn btn-outline-secondary">Cancelar</a>
+                    <button type="submit" class="btn btn-primary">{{ 'Atualizar Compra' if compra else 'Registrar Compra' }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const mpSelect = document.getElementById("materia_prima_id");
+    const qtyInput = document.getElementById("quantidade_sacos");
+    const priceInput = document.getElementById("preco_unitario");
+    const freightInput = document.getElementById("frete_total");
+    const totalInput = document.getElementById("total_geral");
+
+    function calculateTotal() {
+        const qty = parseFloat(qtyInput.value) || 0;
+        const price = parseFloat(priceInput.value) || 0;
+        const freight = parseFloat(freightInput.value) || 0;
+
+        const subtotal = qty * price;
+        const total = subtotal + freight;
+        totalInput.value = total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function parseNumber(value) {
+        const cleaned = String(value).replace(',', '.');
+        return parseFloat(cleaned) || 0;
+    }
+
+    function updateFromMateriaPrima() {
+        const selectedOption = mpSelect.selectedOptions[0];
+        if (!selectedOption || !selectedOption.value) {
+            return;
+        }
+
+        const preco = parseNumber(selectedOption.dataset.preco);
+        const freteSaco = parseNumber(selectedOption.dataset.frete);
+        const qty = parseNumber(qtyInput.value);
+
+        priceInput.value = preco.toFixed(2);
+        freightInput.value = qty ? (freteSaco * qty).toFixed(2) : freteSaco.toFixed(2);
+        calculateTotal();
+    }
+
+    mpSelect.addEventListener("change", updateFromMateriaPrima);
+    
+    qtyInput.addEventListener("input", function() {
+        const selectedOption = mpSelect.selectedOptions[0];
+        if (selectedOption && selectedOption.value) {
+            const freteSaco = parseNumber(selectedOption.dataset.frete);
+            const qty = parseNumber(qtyInput.value);
+            freightInput.value = qty ? (freteSaco * qty).toFixed(2) : freteSaco.toFixed(2);
+            calculateTotal();
+        }
+    });
+
+    document.querySelectorAll(".calc-trigger").forEach(input => {
+        input.addEventListener("input", calculateTotal);
+    });
+
+    if (mpSelect.value) {
+        updateFromMateriaPrima();
+    }
+});
+</script>
+{% endblock %}
