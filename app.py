@@ -137,7 +137,7 @@ def _seed_initial_data():
                 preco_saco=0.0,
                 frete_saco=0.0,
                 estoque_atual=0.0,
-                estoque_minimo=100.0 
+                estoque_minimo=100.0
             ),
         ]
         for mp in mps:
@@ -171,6 +171,9 @@ def _seed_initial_data():
     db.session.commit()
 
 
+# Exposto no nível do módulo para o Gunicorn (gunicorn app:app)
+app = create_app()
+
+
 if __name__ == '__main__':
-    app = create_app()
     app.run(debug=True, host='0.0.0.0', port=7000)
